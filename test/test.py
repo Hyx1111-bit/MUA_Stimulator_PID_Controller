@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: © 2024 Tiny Tapeout
 # SPDX-License-Identifier: Apache-2.0
+# Modified 2026-12-07 by Yuxuan Huo for tt_um_hyx_MUA_Stimulator
 
 import cocotb
 from cocotb.clock import Clock
@@ -10,14 +11,14 @@ from cocotb.triggers import ClockCycles
 async def test_project(dut):
     dut._log.info("Start")
 
-    # Set the clock period to 10 us (100 KHz)
-    clock = Clock(dut.clk, 10, unit="us")
+    # Set the clock period to 954 ns (sclk = 2^20 Hz)
+    clock = Clock(dut.clk, 954, unit="ns")
     cocotb.start_soon(clock.start())
 
-    # Reset
+    # Reset (rst_n not used by the design, kept for the template)
     dut._log.info("Reset")
     dut.ena.value = 1
-    dut.ui_in.value = 0
+    dut.ui_in.value = 0b0000_0001   # ui_in[0] = CS_n = 1 (bus idle)
     dut.uio_in.value = 0
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 10)
@@ -25,16 +26,10 @@ async def test_project(dut):
 
     dut._log.info("Test project behavior")
 
-    # Set the input values you want to test
-    dut.ui_in.value = 20
-    dut.uio_in.value = 30
+    # Bus idle for 64 sclk (4 frames)
+    await ClockCycles(dut.clk, 64)
 
-    # Wait for one clock cycle to see the output values
-    await ClockCycles(dut.clk, 1)
-
-    # The following assersion is just an example of how to check the output values.
-    # Change it to match the actual expected output of your module:
-    assert dut.uo_out.value == 50
-
-    # Keep testing the module by changing the input values, waiting for
-    # one or more clock cycles, and asserting the expected output values.
+    # Unused outputs must be 0.
+    # uo_out[0] = MISO_PID is not checked: no reset, value unknown before frames.
+    assert str(dut.uo_out.value)[0:7] == "0000000"
+    assert int(dut.uio_oe.value) == 0
