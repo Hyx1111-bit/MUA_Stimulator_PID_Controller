@@ -1,10 +1,11 @@
 //------------------------------------------------------------------------------
-// PID_Algorithm (8-channel, time-multiplexed, En version)
+// PID_Algorithm (4-channel, time-multiplexed, En version)
 // Clock  : sclk (2^20 Hz)
 // Rising : latch Bs / Ds / Ch / gains on En (1-sclk pulse, used directly)
 // Falling: compute on Ds_En (Bs/Ds overlap), register Ss/Es/Ch + state
-// State  : i, d, e_prev per channel (8 x 8 bit each)
+// State  : i, d, e_prev per channel (4 x 8 bit each)
 // Gains  : kp/ki/kd code (5 bit) + shift (3 bit) per channel, from MISO_AI
+// Ch     : ports stay 3 bit (frame format), only bits [1:0] used, Ch 0..3
 // Ss = sat8(Vp + Vi + Vd), Es = sat8(Ds - Bs), all signed
 //------------------------------------------------------------------------------
 module PID_Algorithm #(
@@ -79,22 +80,22 @@ module PID_Algorithm #(
         end
     endfunction
 
-    // ------------------------------------------------------------ arrays
-    reg signed [7:0] i_arr      [0:7];
-    reg signed [7:0] d_arr      [0:7];
-    reg signed [7:0] e_prev_arr [0:7];
+    // ------------------------------------------------------------ arrays (4 ch)
+    reg signed [7:0] i_arr      [0:3];
+    reg signed [7:0] d_arr      [0:3];
+    reg signed [7:0] e_prev_arr [0:3];
 
-    reg [4:0] kp_arr    [0:7];
-    reg [2:0] kp_sr_arr [0:7];
-    reg [4:0] ki_arr    [0:7];
-    reg [2:0] ki_sr_arr [0:7];
-    reg [4:0] kd_arr    [0:7];
-    reg [2:0] kd_sr_arr [0:7];
+    reg [4:0] kp_arr    [0:3];
+    reg [2:0] kp_sr_arr [0:3];
+    reg [4:0] ki_arr    [0:3];
+    reg [2:0] ki_sr_arr [0:3];
+    reg [4:0] kd_arr    [0:3];
+    reg [2:0] kd_sr_arr [0:3];
 
     // latched inputs
     reg signed [7:0] Bs_reg;
     reg signed [7:0] Ds_reg;
-    reg        [2:0] ch_reg;
+    reg        [1:0] ch_reg;
     reg              calc_en;
 
     // output registers
@@ -107,7 +108,7 @@ module PID_Algorithm #(
     // initial values (FPGA / simulation, same as VHDL)
     integer k;
     initial begin
-        for (k = 0; k < 8; k = k + 1) begin
+        for (k = 0; k < 4; k = k + 1) begin
             i_arr[k]      = 8'sd0;
             d_arr[k]      = 8'sd0;
             e_prev_arr[k] = 8'sd0;
@@ -120,7 +121,7 @@ module PID_Algorithm #(
         end
         Bs_reg     = 8'sd0;
         Ds_reg     = 8'sd0;
-        ch_reg     = 3'd0;
+        ch_reg     = 2'd0;
         calc_en    = 1'b0;
         Ss_reg     = 8'sd0;
         Es_reg     = 8'sd0;
@@ -138,21 +139,21 @@ module PID_Algorithm #(
 
         if (Ds_En_in == 1'b1) begin
             Ds_reg  <= Ds_in;
-            ch_reg  <= Ch_select_in;
+            ch_reg  <= Ch_select_in[1:0];
             calc_en <= 1'b1;
         end
 
         if (Kp_En_in == 1'b1) begin
-            kp_arr[Gain_Ch_in]    <= Kp_in;
-            kp_sr_arr[Gain_Ch_in] <= Kp_sr_in;
+            kp_arr[Gain_Ch_in[1:0]]    <= Kp_in;
+            kp_sr_arr[Gain_Ch_in[1:0]] <= Kp_sr_in;
         end
         if (Ki_En_in == 1'b1) begin
-            ki_arr[Gain_Ch_in]    <= Ki_in;
-            ki_sr_arr[Gain_Ch_in] <= Ki_sr_in;
+            ki_arr[Gain_Ch_in[1:0]]    <= Ki_in;
+            ki_sr_arr[Gain_Ch_in[1:0]] <= Ki_sr_in;
         end
         if (Kd_En_in == 1'b1) begin
-            kd_arr[Gain_Ch_in]    <= Kd_in;
-            kd_sr_arr[Gain_Ch_in] <= Kd_sr_in;
+            kd_arr[Gain_Ch_in[1:0]]    <= Kd_in;
+            kd_sr_arr[Gain_Ch_in[1:0]] <= Kd_sr_in;
         end
     end
 
@@ -209,7 +210,7 @@ module PID_Algorithm #(
         if (calc_en == 1'b1) begin
             Ss_reg             <= sat8({{6{sum_v[9]}}, sum_v});
             Es_reg             <= e_n;
-            Ch_out_reg         <= ch_reg;
+            Ch_out_reg         <= {1'b0, ch_reg};
             i_arr[ch_reg]      <= Vi;
             d_arr[ch_reg]      <= Vd;
             e_prev_arr[ch_reg] <= e_n;
